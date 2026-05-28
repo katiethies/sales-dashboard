@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Outreach Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0e0f11;
+    --bg2: #16181c;
+    --bg3: #1e2026;
+    --border: rgba(255,255,255,0.07);
+    --text: #f0f0ee;
+    --muted: #6b6e77;
+    --blue: #4a9eff;
+    --green: #3ecf8e;
+    --amber: #f5a623;
+    --pink: #f06292;
+    --blue-dim: rgba(74,158,255,0.12);
+    --green-dim: rgba(62,207,142,0.12);
+    --amber-dim: rgba(245,166,35,0.12);
+    --pink-dim: rgba(240,98,146,0.12);
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    padding: 2rem;
+  }
+
+  #app, .loading, #error-msg {
+    max-width: 800px;
+    margin-left: 0;
+    margin-right: auto;
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-bottom: 2rem;
+  }
+
+  .title {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  h1 {
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+
+  .week-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+  }
+
+  .refresh-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    margin-top: 8px;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .refresh-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.15); }
+
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 2rem;
+  }
+
+  .metric-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .metric-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    border-radius: 10px 10px 0 0;
+  }
+  .metric-card.blue::before { background: var(--blue); }
+  .metric-card.green::before { background: var(--green); }
+  .metric-card.amber::before { background: var(--amber); }
+  .metric-card.pink::before { background: var(--pink); }
+
+  .metric-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .metric-value {
+    font-size: 28px;
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+  .metric-card.blue .metric-value { color: var(--blue); }
+  .metric-card.green .metric-value { color: var(--green); }
+  .metric-card.amber .metric-value { color: var(--amber); }
+  .metric-card.pink .metric-value { color: var(--pink); }
+
+  .metric-sub {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+
+  .chart-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+  }
+
+  .chart-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .legend {
+    display: flex;
+    gap: 16px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+  }
+
+  .legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  .chart-wrap {
+    position: relative;
+    height: 260px;
+  }
+
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+  }
+
+  .error {
+    background: rgba(240,98,146,0.1);
+    border: 1px solid rgba(240,98,146,0.2);
+    border-radius: 8px;
+    padding: 1rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--pink);
+    margin-bottom: 1rem;
+  }
+
+  #app { display: none; }
+</style>
+</head>
+<body>
+
+<div class="loading" id="loading">fetching data...</div>
+<div id="error-msg" style="display:none; padding: 2rem;"></div>
+<div id="app">
+
+  <header>
+    <div>
+      <div class="title">Outreach Dashboard</div>
+      <h1>This week</h1>
+    </div>
+    <div style="text-align:right;">
+      <div class="week-label" id="week-range"></div>
+      <button class="refresh-btn" onclick="loadData()">↻ Refresh</button>
+    </div>
+  </header>
+
+  <div class="metrics-grid">
+    <div class="metric-card green">
+      <div class="metric-label">Emails — new / follow-up</div>
+      <div class="metric-value">
+        <span id="total-emails" style="color:var(--green)">—</span><span style="color:var(--muted);font-size:20px;margin:0 6px">/</span><span id="total-fu-emails" style="color:#1f7a52">—</span>
+      </div>
+      <div class="metric-sub">this week</div>
+    </div>
+    <div class="metric-card blue">
+      <div class="metric-label">DMs — new / follow-up</div>
+      <div class="metric-value">
+        <span id="total-dms" style="color:var(--blue)">—</span><span style="color:var(--muted);font-size:20px;margin:0 6px">/</span><span id="total-fu-dms" style="color:#1a5a99">—</span>
+      </div>
+      <div class="metric-sub">this week</div>
+    </div>
+    <div class="metric-card amber">
+      <div class="metric-label">Interested replies</div>
+      <div class="metric-value" id="total-interested">—</div>
+      <div class="metric-sub">this week</div>
+    </div>
+    <div class="metric-card pink">
+      <div class="metric-label">Booked calls</div>
+      <div class="metric-value" id="total-booked">—</div>
+      <div class="metric-sub">this week</div>
+    </div>
+  </div>
+
+  <div class="chart-card">
+    <div class="chart-header">
+      <div class="chart-title">Daily outreach activity</div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>New DMs</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>New Emails</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--amber)"></div>FU DMs</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--pink)"></div>FU Emails</div>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="activityChart" role="img" aria-label="Daily outreach activity bar chart for current week"></canvas>
+    </div>
+  </div>
+
+  <div class="bottom-grid">
+    <div class="chart-card" style="margin-bottom:0">
+      <div class="chart-header">
+        <div class="chart-title">Interested replies & booked calls</div>
+      </div>
+      <div class="chart-wrap" style="height:200px">
+        <canvas id="conversionChart" role="img" aria-label="Interested replies and booked calls this week"></canvas>
+      </div>
+    </div>
+    <div class="chart-card" style="margin-bottom:0">
+      <div class="chart-header">
+        <div class="chart-title">Connection requests</div>
+      </div>
+      <div class="chart-wrap" style="height:200px">
+        <canvas id="connectionsChart" role="img" aria-label="Connection requests sent and accepted this week"></canvas>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR7rKDsrkbuKkQ5mpdecaRdfFFFxeyauYwPS1LiM3veuuX9LaF0KnsY0z9ltcmSPmE4F9DCwfBRq6Ex/pub?gid=673595393&single=true&output=csv';
+
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+
+const CHART_DEFAULTS = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { display: false }, tooltip: {
+    backgroundColor: '#1e2026',
+    borderColor: 'rgba(255,255,255,0.07)',
+    borderWidth: 1,
+    titleColor: '#6b6e77',
+    bodyColor: '#f0f0ee',
+    titleFont: { family: 'DM Mono', size: 10 },
+    bodyFont: { family: 'DM Sans', size: 13 },
+    padding: 10
+  }},
+  scales: {
+    x: {
+      grid: { display: false },
+      border: { display: false },
+      ticks: { color: '#6b6e77', font: { family: 'DM Mono', size: 10 } }
+    },
+    y: {
+      beginAtZero: true,
+      grid: { color: 'rgba(255,255,255,0.04)', drawBorder: false },
+      border: { display: false },
+      ticks: { color: '#6b6e77', font: { family: 'DM Mono', size: 10 }, stepSize: 5 }
+    }
+  }
+};
+
+function getMondayOfCurrentWeek() {
+  const today = new Date();
+  const day = today.getDay();
+  const diff = (day === 0) ? -6 : 1 - day;
+  const monday = new Date(today);
+  monday.setDate(today.getDate() + diff);
+  monday.setHours(0,0,0,0);
+  return monday;
+}
+
+function parseCSV(text) {
+  const lines = text.trim().split('\n');
+  return lines.map(line => {
+    const result = [];
+    let cur = '', inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      if (line[i] === '"') { inQuotes = !inQuotes; }
+      else if (line[i] === ',' && !inQuotes) { result.push(cur.trim()); cur = ''; }
+      else { cur += line[i]; }
+    }
+    result.push(cur.trim());
+    return result;
+  });
+}
+
+function parseSheetDate(str) {
+  if (!str) return null;
+  const d = new Date(str);
+  if (!isNaN(d)) { d.setHours(0,0,0,0); return d; }
+  return null;
+}
+
+function formatDate(d) {
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+let activityChart, conversionChart, connectionsChart;
+
+async function loadData() {
+  document.getElementById('loading').style.display = 'flex';
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('error-msg').style.display = 'none';
+
+  try {
+    const res = await fetch(CSV_URL);
+    if (!res.ok) throw new Error('Could not fetch sheet');
+    const text = await res.text();
+    const rows = parseCSV(text);
+
+    const monday = getMondayOfCurrentWeek();
+    const weekDates = DAYS.map((_, i) => {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + i);
+      return d;
+    });
+
+    document.getElementById('week-range').textContent =
+      `${formatDate(weekDates[0])} – ${formatDate(weekDates[4])}`;
+
+    const headerRow = rows[0];
+    const colIndices = weekDates.map(wd => {
+      return headerRow.findIndex(cell => {
+        const d = parseSheetDate(cell);
+        return d && d.getTime() === wd.getTime();
+      });
+    });
+
+    function getRowData(rowIndex) {
+      return colIndices.map(ci => {
+        if (ci === -1) return 0;
+        const val = parseFloat(rows[rowIndex][ci]);
+        return isNaN(val) ? 0 : val;
+      });
+    }
+
+    const newDMs      = getRowData(4);
+    const newEmails   = getRowData(5);
+    const fuDMs       = getRowData(6);
+    const fuEmails    = getRowData(7);
+    const interested  = getRowData(8);
+    const booked      = getRowData(9);
+    const connReqs    = getRowData(1);
+    const accepted    = getRowData(2);
+
+    const sum = arr => arr.reduce((a,b) => a+b, 0);
+    document.getElementById('total-dms').textContent = sum(newDMs);
+    document.getElementById('total-emails').textContent = sum(newEmails);
+    document.getElementById('total-fu-dms').textContent = sum(fuDMs);
+    document.getElementById('total-fu-emails').textContent = sum(fuEmails);
+    document.getElementById('total-interested').textContent = sum(interested);
+    document.getElementById('total-booked').textContent = sum(booked);
+
+    const dayLabels = weekDates.map((d, i) => DAYS[i]);
+
+    if (activityChart) activityChart.destroy();
+    activityChart = new Chart(document.getElementById('activityChart'), {
+      type: 'bar',
+      data: {
+        labels: dayLabels,
+        datasets: [
+          { label: 'New DMs', data: newDMs, backgroundColor: 'rgba(74,158,255,0.85)', borderRadius: 4, borderSkipped: false },
+          { label: 'New Emails', data: newEmails, backgroundColor: 'rgba(62,207,142,0.85)', borderRadius: 4, borderSkipped: false },
+          { label: 'FU DMs', data: fuDMs, backgroundColor: 'rgba(245,166,35,0.85)', borderRadius: 4, borderSkipped: false },
+          { label: 'FU Emails', data: fuEmails, backgroundColor: 'rgba(240,98,146,0.85)', borderRadius: 4, borderSkipped: false }
+        ]
+      },
+      options: { ...CHART_DEFAULTS }
+    });
+
+    if (conversionChart) conversionChart.destroy();
+    conversionChart = new Chart(document.getElementById('conversionChart'), {
+      type: 'bar',
+      data: {
+        labels: dayLabels,
+        datasets: [
+          { label: 'Interested', data: interested, backgroundColor: 'rgba(62,207,142,0.85)', borderRadius: 4, borderSkipped: false },
+          { label: 'Booked', data: booked, backgroundColor: 'rgba(74,158,255,0.85)', borderRadius: 4, borderSkipped: false }
+        ]
+      },
+      options: { ...CHART_DEFAULTS }
+    });
+
+    if (connectionsChart) connectionsChart.destroy();
+    connectionsChart = new Chart(document.getElementById('connectionsChart'), {
+      type: 'bar',
+      data: {
+        labels: dayLabels,
+        datasets: [
+          { label: 'Sent', data: connReqs, backgroundColor: 'rgba(245,166,35,0.85)', borderRadius: 4, borderSkipped: false },
+          { label: 'Accepted', data: accepted, backgroundColor: 'rgba(240,98,146,0.5)', borderRadius: 4, borderSkipped: false }
+        ]
+      },
+      options: { ...CHART_DEFAULTS }
+    });
+
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+
+  } catch(e) {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('error-msg').style.display = 'block';
+    document.getElementById('error-msg').innerHTML =
+      `<div class="error">Failed to load data: ${e.message}<br><br>Make sure your Sheet is published and the URL is correct.</div>`;
+  }
+}
+
+loadData();
+</script>
+</body>
+</html>
